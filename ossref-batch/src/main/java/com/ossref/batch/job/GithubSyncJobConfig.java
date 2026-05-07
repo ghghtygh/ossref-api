@@ -8,6 +8,7 @@ import org.springframework.batch.core.Job;
 import org.springframework.batch.core.Step;
 import org.springframework.batch.core.configuration.annotation.StepScope;
 import org.springframework.batch.core.job.builder.JobBuilder;
+import org.springframework.batch.core.launch.support.RunIdIncrementer;
 import org.springframework.batch.core.repository.JobRepository;
 import org.springframework.batch.core.step.builder.StepBuilder;
 import org.springframework.batch.item.ItemProcessor;
@@ -29,6 +30,7 @@ public class GithubSyncJobConfig {
     @Bean
     public Job githubSyncJob(JobRepository jobRepository, Step githubSyncStep) {
         return new JobBuilder("githubSyncJob", jobRepository)
+                .incrementer(new RunIdIncrementer())
                 .start(githubSyncStep)
                 .build();
     }

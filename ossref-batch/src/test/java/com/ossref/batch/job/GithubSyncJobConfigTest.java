@@ -7,10 +7,12 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.batch.core.BatchStatus;
 import org.springframework.batch.core.ExitStatus;
+import org.springframework.batch.core.Job;
 import org.springframework.batch.core.JobExecution;
 import org.springframework.batch.core.JobParameters;
 import org.springframework.batch.core.JobParametersBuilder;
 import org.springframework.batch.core.StepExecution;
+import org.springframework.batch.core.launch.support.RunIdIncrementer;
 import org.springframework.batch.test.JobLauncherTestUtils;
 import org.springframework.batch.test.JobRepositoryTestUtils;
 import org.springframework.batch.test.context.SpringBatchTest;
@@ -41,6 +43,9 @@ class GithubSyncJobConfigTest {
 
     @Autowired
     private JobRepositoryTestUtils jobRepositoryTestUtils;
+
+    @Autowired
+    private Job githubSyncJob;
 
     @MockitoBean
     private GithubPort githubPort;
@@ -107,6 +112,18 @@ class GithubSyncJobConfigTest {
         assertThat(step.getReadCount()).isEqualTo(INITIAL_REPO_COUNT);
         assertThat(step.getWriteCount()).isZero();
         assertThat(step.getFilterCount()).isEqualTo(INITIAL_REPO_COUNT);
+    }
+
+    @Test
+    @DisplayName("Job에 RunIdIncrementer가 적용되어 매 실행마다 run.id가 증가한다 (회귀: 빈 파라미터로 두 번째 실행 시 'already complete' 방지)")
+    void job_uses_run_id_incrementer_for_unique_instances() {
+        assertThat(githubSyncJob.getJobParametersIncrementer()).isInstanceOf(RunIdIncrementer.class);
+
+        JobParameters first = githubSyncJob.getJobParametersIncrementer().getNext(new JobParameters());
+        JobParameters second = githubSyncJob.getJobParametersIncrementer().getNext(first);
+
+        assertThat(first.getLong("run.id")).isEqualTo(1L);
+        assertThat(second.getLong("run.id")).isEqualTo(2L);
     }
 
     private JobParameters uniqueParameters() {
