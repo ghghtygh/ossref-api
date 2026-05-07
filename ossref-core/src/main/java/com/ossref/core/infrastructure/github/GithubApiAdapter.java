@@ -7,9 +7,11 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatusCode;
+import org.springframework.http.client.SimpleClientHttpRequestFactory;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
 
+import java.time.Duration;
 import java.time.OffsetDateTime;
 import java.time.temporal.ChronoUnit;
 import java.util.Collections;
@@ -24,8 +26,13 @@ public class GithubApiAdapter implements GithubPort {
     private final RestClient restClient;
 
     public GithubApiAdapter(@Value("${github.token:}") String token) {
+        SimpleClientHttpRequestFactory requestFactory = new SimpleClientHttpRequestFactory();
+        requestFactory.setConnectTimeout(Duration.ofSeconds(5));
+        requestFactory.setReadTimeout(Duration.ofSeconds(15));
+
         RestClient.Builder builder = RestClient.builder()
-                .baseUrl("https://api.github.com");
+                .baseUrl("https://api.github.com")
+                .requestFactory(requestFactory);
 
         if (token != null && !token.isBlank()) {
             builder.defaultHeader(HttpHeaders.AUTHORIZATION, "Bearer " + token);
@@ -72,9 +79,19 @@ public class GithubApiAdapter implements GithubPort {
                     .uri("/repos/{owner}/{repo}", owner, repo)
                     .retrieve()
                     .onStatus(HttpStatusCode::isError, (req, res) -> {
-                        throw new GithubApiException("Failed to fetch repo: " + res.getStatusCode());
+                        int status = res.getStatusCode().value();
+                        String reason = switch (status) {
+                            case 401 -> "GitHub API 인증 실패 (토큰 무효/만료)";
+                            case 403 -> "GitHub API rate limit 초과 또는 권한 부족";
+                            case 404 -> "GitHub 레포 없음 또는 비공개";
+                            default -> "GitHub API 오류";
+                        };
+                        throw new GithubApiException(reason + " [HTTP " + status + "]");
                     })
                     .body(GithubRepoResponse.class);
+        } catch (GithubApiException e) {
+            log.error("{}/{} 동기화 중단: {}", owner, repo, e.getMessage());
+            return null;
         } catch (Exception e) {
             log.warn("GitHub API 호출 실패 - {}/{}: {}", owner, repo, e.getMessage());
             return null;
