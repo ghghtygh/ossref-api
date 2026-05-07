@@ -146,6 +146,45 @@ public class GithubApiAdapter implements GithubPort {
         }
     }
 
+    @Override
+    public List<String> fetchTreePaths(String owner, String repo) {
+        try {
+            GithubTreeResponse treeResponse = restClient.get()
+                    .uri("/repos/{owner}/{repo}/git/trees/HEAD?recursive=1", owner, repo)
+                    .retrieve()
+                    .onStatus(HttpStatusCode::isError, (req, res) -> {
+                        throw new GithubApiException("Failed to fetch tree: " + res.getStatusCode());
+                    })
+                    .body(GithubTreeResponse.class);
+
+            if (treeResponse == null || treeResponse.getTree() == null) return Collections.emptyList();
+            return treeResponse.getTree().stream()
+                    .map(node -> node.getPath())
+                    .collect(Collectors.toList());
+        } catch (Exception e) {
+            log.warn("전체 트리 조회 실패 - {}/{}: {}", owner, repo, e.getMessage());
+            return Collections.emptyList();
+        }
+    }
+
+    @Override
+    public Optional<String> fetchFileContent(String owner, String repo, String path) {
+        try {
+            String content = restClient.get()
+                    .uri("/repos/{owner}/{repo}/contents/{path}", owner, repo, path)
+                    .header(HttpHeaders.ACCEPT, "application/vnd.github.raw")
+                    .retrieve()
+                    .onStatus(HttpStatusCode::isError, (req, res) -> {
+                        throw new GithubApiException("Failed to fetch file: " + res.getStatusCode());
+                    })
+                    .body(String.class);
+            return Optional.ofNullable(content);
+        } catch (Exception e) {
+            log.warn("파일 조회 실패 - {}/{}:{}: {}", owner, repo, path, e.getMessage());
+            return Optional.empty();
+        }
+    }
+
     private Optional<String> fetchReadme(String owner, String repo) {
         try {
             String readme = restClient.get()

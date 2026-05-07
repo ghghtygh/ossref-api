@@ -20,4 +20,6 @@ interface RepoJpaRepository extends JpaRepository<Repo, Long> {
                              @Param("arch") String arch,
                              @Param("q") String q,
                              Pageable pageable);
+
+    java.util.Optional<Repo> findByOwnerAndName(String owner, String name);
 }

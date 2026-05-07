@@ -27,6 +27,11 @@ public class RepoRepositoryImpl implements RepoRepository {
     }
 
     @Override
+    public Optional<Repo> findByOwnerAndName(String owner, String name) {
+        return jpaRepository.findByOwnerAndName(owner, name);
+    }
+
+    @Override
     public List<Repo> findAll() {
         return jpaRepository.findAll();
     }
@@ -39,5 +44,10 @@ public class RepoRepositoryImpl implements RepoRepository {
     @Override
     public List<Repo> saveAll(Iterable<Repo> repos) {
         return jpaRepository.saveAll(repos);
+    }
+
+    @Override
+    public void deleteById(Long id) {
+        jpaRepository.deleteById(id);
     }
 }

@@ -96,4 +96,11 @@ public class Repo {
         this.forks = forks;
         this.lang = lang;
     }
+
+    public void updateClassification(String fw, String arch, String archDescription, String desc) {
+        if (fw != null) this.fw = fw;
+        if (arch != null) this.arch = arch;
+        if (archDescription != null) this.archDescription = archDescription;
+        if (desc != null) this.desc = desc;
+    }
 }
