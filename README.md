@@ -84,6 +84,7 @@ ArchUnit 테스트로 이 의존성 방향이 자동 검증됩니다.
 | GET | `/api/repos` | 레포지토리 목록 조회 (fw, arch, q, page, size 파라미터) |
 | GET | `/api/repos/{id}` | 레포지토리 상세 조회 |
 | GET | `/api/filters` | 프레임워크/아키텍처 필터 옵션 목록 |
+| POST | `/api/admin/repos` | **(Admin)** GitHub URL을 던져 자동 분류·등록 |
 
 ### 요청 예시
 
@@ -103,6 +104,67 @@ curl http://localhost:8080/api/repos/1
 # 필터 옵션
 curl http://localhost:8080/api/filters
 ```
+
+---
+
+## 레포지토리 등록 (Admin)
+
+GitHub URL을 던지면 시스템이 메타데이터·디렉토리 트리·빌드 파일을 수집해 **휴리스틱으로 프레임워크/아키텍처/컨벤션을 자동 분류**한 뒤 `repo` 테이블에 upsert합니다. Flyway 마이그레이션 추가 없이 새 레포를 등록할 수 있습니다.
+
+### 요청
+
+```bash
+curl -X POST http://localhost:8080/api/admin/repos \
+  -H "X-Admin-Token: $OSSREF_ADMIN_TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "url": "https://github.com/thombergs/buckpal",
+    "note": "Hexagonal Architecture 교과서적 사례. Port-Adapter 패턴 학습에 좋음."
+  }'
+```
+
+| 필드 | 필수 | 설명 |
+|---|---|---|
+| `url` | ✅ | GitHub 레포 URL (`https://github.com/{owner}/{repo}`) |
+| `note` | 선택 | 본인이 본 인사이트 한두 줄. 있으면 `archDescription`에 우선 사용. 없으면 자동 생성 |
+
+### 응답 (201 Created)
+
+```json
+{
+  "id": 7,
+  "owner": "thombergs",
+  "name": "buckpal",
+  "url": "https://github.com/thombergs/buckpal",
+  "fw": "spring",
+  "arch": "hexagonal",
+  "archDescription": "Hexagonal Architecture 교과서적 사례. Port-Adapter 패턴 학습에 좋음."
+}
+```
+
+`note`를 생략하면 `archDescription`은 자동 생성됩니다:
+> `"hexagonal 구조. 빌드: gradle, 테스트: test-directory, CI: github-actions, 스타일: spotless."`
+
+### 자동 분류 항목
+
+| 분류 | 방식 | 결과 예시 |
+|---|---|---|
+| **fw** (프레임워크) | `build.gradle`/`package.json`/`pyproject.toml` 등의 의존성 키워드 룩업 | spring, nestjs, nextjs, fastapi, gin, ... |
+| **arch** (아키텍처) | 디렉토리 패턴 룰 매칭 | hexagonal, clean, layered, feature-sliced, mvc, unknown |
+| **컨벤션 시그니처** | 트리 기반 휴리스틱 | 빌드 도구, 테스트 위치, CI 도구, 코드 스타일 도구, CONTRIBUTING/ADR 존재 |
+
+분류가 매칭되지 않으면 `unknown`으로 저장되며 추후 보강할 수 있습니다.
+
+### 보안
+
+- `X-Admin-Token` 헤더로 검증
+- 토큰 미설정(`OSSREF_ADMIN_TOKEN` 비어있음) → 503 (admin 비활성)
+- 토큰 불일치 → 401
+- 일반 사용자에게 노출되지 않도록 헤더 토큰만 알면 어디서든 던질 수 있도록 함 (Slack/iOS Shortcut/CLI 등)
+
+### 동일 레포 재제출
+
+같은 `(owner, name)`으로 다시 던지면 INSERT가 아니라 **UPDATE**가 일어납니다. 메타데이터 갱신 + 분류 재실행 + (note 있으면) `archDescription` 교체.
 
 ---
 
@@ -180,6 +242,7 @@ docker run -p 8080:8080 \
 | 변수 | 기본값 | 설명 |
 |------|--------|------|
 | `GITHUB_TOKEN` | (없음) | GitHub API 인증 토큰 |
+| `OSSREF_ADMIN_TOKEN` | (없음) | `/api/admin/*` 호출용 토큰. 비어있으면 admin endpoint가 503으로 비활성됩니다 |
 | `SERVER_PORT` | `8080` | API 서버 포트 |
 | `SPRING_DATASOURCE_URL` | `jdbc:h2:mem:ossref` (local) / `jdbc:mysql://...` (prod) | DB 접속 URL |
 | `SPRING_DATASOURCE_USERNAME` | `sa` | DB 사용자 |
