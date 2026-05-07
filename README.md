@@ -84,7 +84,9 @@ ArchUnit 테스트로 이 의존성 방향이 자동 검증됩니다.
 | GET | `/api/repos` | 레포지토리 목록 조회 (fw, arch, q, page, size 파라미터) |
 | GET | `/api/repos/{id}` | 레포지토리 상세 조회 |
 | GET | `/api/filters` | 프레임워크/아키텍처 필터 옵션 목록 |
-| POST | `/api/admin/repos` | **(Admin)** GitHub URL을 던져 자동 분류·등록 |
+| POST | `/api/admin/repos` | **(Admin)** GitHub URL을 던져 자동 분류·등록 (또는 명시 분류) |
+| PATCH | `/api/admin/repos/{id}` | **(Admin)** 등록된 레포의 fw/arch/설명 수정 |
+| DELETE | `/api/admin/repos/{id}` | **(Admin)** 등록된 레포 삭제 |
 
 ### 요청 예시
 
@@ -107,12 +109,13 @@ curl http://localhost:8080/api/filters
 
 ---
 
-## 레포지토리 등록 (Admin)
+## 레포지토리 관리 (Admin)
 
-GitHub URL을 던지면 시스템이 메타데이터·디렉토리 트리·빌드 파일을 수집해 **휴리스틱으로 프레임워크/아키텍처/컨벤션을 자동 분류**한 뒤 `repo` 테이블에 upsert합니다. Flyway 마이그레이션 추가 없이 새 레포를 등록할 수 있습니다.
+GitHub URL을 던지면 시스템이 메타데이터·디렉토리 트리·빌드 파일을 수집해 **휴리스틱으로 프레임워크/아키텍처/컨벤션을 자동 분류**한 뒤 `repo` 테이블에 upsert합니다. 자동 분류가 부정확하면 PATCH로 수동 보정, 노이즈는 DELETE로 제거할 수 있습니다.
 
-### 요청
+### 등록 (POST)
 
+자동 분류만 사용:
 ```bash
 curl -X POST http://localhost:8080/api/admin/repos \
   -H "X-Admin-Token: $OSSREF_ADMIN_TOKEN" \
@@ -123,13 +126,30 @@ curl -X POST http://localhost:8080/api/admin/repos \
   }'
 ```
 
+분류를 직접 지정하려면 `fw`/`arch`/`archDescription` 필드를 함께 보냅니다 — 보낸 값이 자동 분류 결과를 덮어씁니다:
+```bash
+curl -X POST http://localhost:8080/api/admin/repos \
+  -H "X-Admin-Token: $OSSREF_ADMIN_TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "url": "https://github.com/some/repo",
+    "fw": "quarkus",
+    "arch": "hexagonal",
+    "archDescription": "GraalVM native 빌드까지 포함된 모범 사례"
+  }'
+```
+
 | 필드 | 필수 | 설명 |
 |---|---|---|
 | `url` | ✅ | GitHub 레포 URL (`https://github.com/{owner}/{repo}`) |
-| `note` | 선택 | 본인이 본 인사이트 한두 줄. 있으면 `archDescription`에 우선 사용. 없으면 자동 생성 |
+| `note` | 선택 | 본인이 본 인사이트 한두 줄. 있으면 `archDescription`에 사용 (단, `archDescription`이 명시되면 그쪽 우선) |
+| `fw` | 선택 | 명시값이 자동 분류 결과를 덮어씀 |
+| `arch` | 선택 | 명시값이 자동 분류 결과를 덮어씀 |
+| `archDescription` | 선택 | 가장 우선순위가 높은 인사이트 텍스트 |
+
+`archDescription` 우선순위: `archDescription` > `note` > **자동 생성**(`"hexagonal 구조. 빌드: gradle, 테스트: test-directory, CI: github-actions"` 형태)
 
 ### 응답 (201 Created)
-
 ```json
 {
   "id": 7,
@@ -142,8 +162,24 @@ curl -X POST http://localhost:8080/api/admin/repos \
 }
 ```
 
-`note`를 생략하면 `archDescription`은 자동 생성됩니다:
-> `"hexagonal 구조. 빌드: gradle, 테스트: test-directory, CI: github-actions, 스타일: spotless."`
+### 수정 (PATCH)
+
+자동 분류 결과가 마음에 안 들 때 일부 필드만 갱신:
+```bash
+curl -X PATCH http://localhost:8080/api/admin/repos/7 \
+  -H "X-Admin-Token: $OSSREF_ADMIN_TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{ "arch": "clean", "archDescription": "Clean Architecture 4-layer 분리" }'
+```
+
+`null`/생략된 필드는 변경되지 않습니다. 수정 가능 필드: `fw`, `arch`, `archDescription`, `desc`.
+
+### 삭제 (DELETE)
+```bash
+curl -X DELETE http://localhost:8080/api/admin/repos/7 \
+  -H "X-Admin-Token: $OSSREF_ADMIN_TOKEN"
+```
+응답: `204 No Content`
 
 ### 자동 분류 항목
 
@@ -153,18 +189,18 @@ curl -X POST http://localhost:8080/api/admin/repos \
 | **arch** (아키텍처) | 디렉토리 패턴 룰 매칭 | hexagonal, clean, layered, feature-sliced, mvc, unknown |
 | **컨벤션 시그니처** | 트리 기반 휴리스틱 | 빌드 도구, 테스트 위치, CI 도구, 코드 스타일 도구, CONTRIBUTING/ADR 존재 |
 
-분류가 매칭되지 않으면 `unknown`으로 저장되며 추후 보강할 수 있습니다.
+분류가 매칭되지 않으면 `unknown`으로 저장되며, PATCH로 보정 가능합니다.
 
 ### 보안
 
 - `X-Admin-Token` 헤더로 검증
 - 토큰 미설정(`OSSREF_ADMIN_TOKEN` 비어있음) → 503 (admin 비활성)
 - 토큰 불일치 → 401
-- 일반 사용자에게 노출되지 않도록 헤더 토큰만 알면 어디서든 던질 수 있도록 함 (Slack/iOS Shortcut/CLI 등)
+- 헤더 토큰만 알면 어디서든 던질 수 있도록 함 (Slack/iOS Shortcut/CLI 등)
 
 ### 동일 레포 재제출
 
-같은 `(owner, name)`으로 다시 던지면 INSERT가 아니라 **UPDATE**가 일어납니다. 메타데이터 갱신 + 분류 재실행 + (note 있으면) `archDescription` 교체.
+같은 `(owner, name)`으로 POST하면 INSERT가 아니라 **UPDATE**가 일어납니다. GitHub 메타데이터 갱신 + 분류 재실행 + (`archDescription`/`note` 있으면) 교체.
 
 ---
 

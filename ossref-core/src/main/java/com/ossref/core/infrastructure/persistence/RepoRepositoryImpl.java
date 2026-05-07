@@ -45,4 +45,9 @@ public class RepoRepositoryImpl implements RepoRepository {
     public List<Repo> saveAll(Iterable<Repo> repos) {
         return jpaRepository.saveAll(repos);
     }
+
+    @Override
+    public void deleteById(Long id) {
+        jpaRepository.deleteById(id);
+    }
 }

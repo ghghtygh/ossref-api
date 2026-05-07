@@ -40,10 +40,10 @@ public class SubmitRepoService {
     private final ArchClassifier archClassifier;
 
     @Transactional
-    public Repo submit(String url, String note) {
-        Matcher m = URL_PATTERN.matcher(url == null ? "" : url.trim());
+    public Repo submit(SubmitRepoCommand command) {
+        Matcher m = URL_PATTERN.matcher(command.url() == null ? "" : command.url().trim());
         if (!m.find()) {
-            throw new IllegalArgumentException("올바른 GitHub URL이 아닙니다: " + url);
+            throw new IllegalArgumentException("올바른 GitHub URL이 아닙니다: " + command.url());
         }
         String owner = m.group(1);
         String name = m.group(2);
@@ -62,14 +62,19 @@ public class SubmitRepoService {
         }
 
         ConventionSignature signature = signatureExtractor.extract(treePaths);
-        String fw = frameworkClassifier.classify(buildContents);
-        String arch = archClassifier.classify(treePaths);
+        String autoFw = frameworkClassifier.classify(buildContents);
+        String autoArch = archClassifier.classify(treePaths);
 
-        String archDescription = (note != null && !note.isBlank())
-                ? note.trim()
-                : composeArchDescription(arch, signature);
+        String fw = firstNonBlank(command.fw(), autoFw);
+        String arch = firstNonBlank(command.arch(), autoArch);
+        String archDescription = firstNonBlank(
+                command.archDescription(),
+                command.note(),
+                composeArchDescription(arch, signature)
+        );
 
-        log.info("submit: {}/{} → fw={}, arch={}, buildTool={}", owner, name, fw, arch, signature.buildTool());
+        log.info("submit: {}/{} → fw={} (auto={}), arch={} (auto={})",
+                owner, name, fw, autoFw, arch, autoArch);
 
         return repoRepository.findByOwnerAndName(owner, name)
                 .map(existing -> {
@@ -88,7 +93,7 @@ public class SubmitRepoService {
                         .desc(info.description())
                         .stars(info.stars())
                         .forks(info.forks())
-                        .lang(defaultIfBlank(info.language(), "unknown"))
+                        .lang(firstNonBlank(info.language(), "unknown"))
                         .commit(info.lastCommit())
                         .tree(info.tree())
                         .readme(info.readme())
@@ -99,6 +104,24 @@ public class SubmitRepoService {
                         .arch(arch)
                         .archDescription(archDescription)
                         .build()));
+    }
+
+    @Transactional
+    public Repo update(Long id, UpdateRepoCommand command) {
+        Repo repo = repoRepository.findById(id)
+                .orElseThrow(() -> new IllegalArgumentException("레포를 찾을 수 없습니다: id=" + id));
+        repo.updateClassification(command.fw(), command.arch(), command.archDescription(), command.desc());
+        log.info("update: id={} → fw={}, arch={}", id, command.fw(), command.arch());
+        return repoRepository.save(repo);
+    }
+
+    @Transactional
+    public void delete(Long id) {
+        if (repoRepository.findById(id).isEmpty()) {
+            throw new IllegalArgumentException("레포를 찾을 수 없습니다: id=" + id);
+        }
+        repoRepository.deleteById(id);
+        log.info("delete: id={}", id);
     }
 
     private String composeArchDescription(String arch, ConventionSignature sig) {
@@ -118,7 +141,10 @@ public class SubmitRepoService {
         return sb.toString();
     }
 
-    private String defaultIfBlank(String s, String fallback) {
-        return (s == null || s.isBlank()) ? fallback : s;
+    private String firstNonBlank(String... values) {
+        for (String v : values) {
+            if (v != null && !v.isBlank()) return v.trim();
+        }
+        return null;
     }
 }

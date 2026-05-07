@@ -19,4 +19,6 @@ public interface RepoRepository {
     Repo save(Repo repo);
 
     List<Repo> saveAll(Iterable<Repo> repos);
+
+    void deleteById(Long id);
 }
