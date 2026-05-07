@@ -12,6 +12,8 @@ public interface RepoRepository {
 
     Optional<Repo> findById(Long id);
 
+    Optional<Repo> findByOwnerAndName(String owner, String name);
+
     List<Repo> findAll();
 
     Repo save(Repo repo);
