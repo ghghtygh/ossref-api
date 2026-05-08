@@ -24,7 +24,8 @@ import java.util.stream.Collectors;
 @Component
 public class GithubApiAdapter implements GithubPort {
 
-    static final int TREE_MAX_LENGTH = 1900;
+    static final int TREE_MAX_LENGTH = 30000;
+    static final int TREE_MAX_DEPTH = 5;
     private static final String TREE_ELLIPSIS = "|...|";
 
     private static final Set<String> ROOT_BUILD_FILES = Set.of(
@@ -155,7 +156,7 @@ public class GithubApiAdapter implements GithubPort {
 
             return treeResponse.getTree().stream()
                     .filter(node -> !node.getPath().startsWith("."))
-                    .filter(node -> node.getPath().chars().filter(c -> c == '/').count() <= 3)
+                    .filter(node -> node.getPath().chars().filter(c -> c == '/').count() <= TREE_MAX_DEPTH)
                     .filter(GithubApiAdapter::isMeaningfulTreeNode)
                     .map(node -> {
                         String path = node.getPath();

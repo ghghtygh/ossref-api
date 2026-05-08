@@ -42,7 +42,7 @@ public class Repo {
     @Column(name = "last_commit")
     private String commit;
 
-    @Column(name = "tree", length = 2000)
+    @Column(name = "tree", columnDefinition = "TEXT")
     private String tree;
 
     @Column(length = 10000)
