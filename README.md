@@ -186,7 +186,7 @@ curl -X DELETE http://localhost:8080/api/admin/repos/7 \
 | 분류 | 방식 | 결과 예시 |
 |---|---|---|
 | **fw** (프레임워크) | `build.gradle`/`package.json`/`pyproject.toml` 등의 의존성 키워드 룩업 | spring, nestjs, nextjs, fastapi, gin, ... |
-| **arch** (아키텍처) | 디렉토리 패턴 룰 매칭 | hexagonal, clean, layered, feature-sliced, mvc, unknown |
+| **arch** (아키텍처) | 디렉토리 패턴 룰 매칭 | hexagonal, clean, layered, feature-sliced, mvc, modular, unknown |
 | **컨벤션 시그니처** | 트리 기반 휴리스틱 | 빌드 도구, 테스트 위치, CI 도구, 코드 스타일 도구, CONTRIBUTING/ADR 존재 |
 
 분류가 매칭되지 않으면 `unknown`으로 저장되며, PATCH로 보정 가능합니다.
