@@ -17,6 +17,7 @@ import java.time.temporal.ChronoUnit;
 import java.util.Collections;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.stream.Collectors;
 
 @Slf4j
@@ -25,6 +26,23 @@ public class GithubApiAdapter implements GithubPort {
 
     static final int TREE_MAX_LENGTH = 1900;
     private static final String TREE_ELLIPSIS = "|...|";
+
+    private static final Set<String> ROOT_BUILD_FILES = Set.of(
+            "build.gradle", "build.gradle.kts", "settings.gradle", "settings.gradle.kts", "pom.xml",
+            "package.json", "pyproject.toml", "requirements.txt", "setup.py", "setup.cfg",
+            "go.mod", "Cargo.toml", "Gemfile", "composer.json"
+    );
+
+    private static final Set<String> CODE_DIRS = Set.of(
+            "src", "app", "lib", "internal", "pkg", "services", "modules", "cmd",
+            "core", "domain", "application", "infrastructure", "features", "packages", "apps"
+    );
+
+    private static final Set<String> CODE_EXTENSIONS = Set.of(
+            ".java", ".kt", ".scala", ".groovy",
+            ".ts", ".tsx", ".js", ".jsx", ".vue", ".svelte",
+            ".py", ".go", ".rb", ".rs", ".php", ".swift", ".cs", ".m", ".mm", ".clj", ".ex", ".exs"
+    );
 
     private final RestClient restClient;
 
@@ -138,6 +156,7 @@ public class GithubApiAdapter implements GithubPort {
             return treeResponse.getTree().stream()
                     .filter(node -> !node.getPath().startsWith("."))
                     .filter(node -> node.getPath().chars().filter(c -> c == '/').count() <= 3)
+                    .filter(GithubApiAdapter::isMeaningfulTreeNode)
                     .map(node -> {
                         String path = node.getPath();
                         return "tree".equals(node.getType()) ? path + "/" : path;
@@ -147,6 +166,30 @@ public class GithubApiAdapter implements GithubPort {
             log.warn("트리 조회 실패 - {}/{}: {}", owner, repo, e.getMessage());
             return Collections.emptyList();
         }
+    }
+
+    /**
+     * 디렉토리 구조와 핵심 소스만 트리에 포함시키기 위한 화이트리스트 필터.
+     * - 디렉토리(tree)는 항상 포함 (folder structure 보존)
+     * - 루트의 빌드/매니페스트 파일은 포함 (어떤 빌드 도구를 쓰는지 한눈에)
+     * - 코드 디렉토리(src/app/lib 등) 안의 코드 확장자 파일은 포함
+     * - 그 외 (Dockerfile, LICENSE, README, MANIFEST.in, bin/run.py, data/sample 등) 제외
+     */
+    static boolean isMeaningfulTreeNode(GithubTreeResponse.TreeNode node) {
+        String type = node.getType();
+        String path = node.getPath();
+
+        if ("tree".equals(type)) return true;
+
+        int firstSlash = path.indexOf('/');
+        if (firstSlash < 0) {
+            return ROOT_BUILD_FILES.contains(path);
+        }
+
+        String topDir = path.substring(0, firstSlash);
+        if (!CODE_DIRS.contains(topDir)) return false;
+
+        return CODE_EXTENSIONS.stream().anyMatch(path::endsWith);
     }
 
     @Override
