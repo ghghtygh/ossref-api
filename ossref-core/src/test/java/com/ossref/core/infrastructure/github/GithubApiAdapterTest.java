@@ -148,10 +148,10 @@ class GithubApiAdapterTest {
         }
 
         @Test
-        @DisplayName("운영 디폴트 (TREE_MAX_LENGTH=1900) 동작 확인")
+        @DisplayName("운영 디폴트 (TREE_MAX_LENGTH) 한도를 초과하지 않고 양 끝 path 보존")
         void operates_with_default_max_length() {
             List<String> paths = new ArrayList<>();
-            for (int i = 0; i < 500; i++) {
+            for (int i = 0; i < 2000; i++) {
                 paths.add("src/main/java/com/example/feature" + i + "/Service.java");
             }
 
