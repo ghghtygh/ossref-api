@@ -23,6 +23,9 @@ import java.util.stream.Collectors;
 @Component
 public class GithubApiAdapter implements GithubPort {
 
+    static final int TREE_MAX_LENGTH = 1900;
+    private static final String TREE_ELLIPSIS = "|...|";
+
     private final RestClient restClient;
 
     public GithubApiAdapter(@Value("${github.token:}") String token) {
@@ -54,7 +57,7 @@ public class GithubApiAdapter implements GithubPort {
             String lastCommit = fetchLastCommitDate(owner, repo)
                     .map(GithubApiAdapter::formatRelativeTime).orElse(null);
             List<String> treeList = fetchTreeStructure(owner, repo);
-            String tree = treeList.isEmpty() ? null : String.join("|", treeList);
+            String tree = treeList.isEmpty() ? null : joinPathsWithLimit(treeList, TREE_MAX_LENGTH);
             String readme = fetchReadme(owner, repo).orElse(null);
             String topics = (ghRepo.getTopics() != null && !ghRepo.getTopics().isEmpty())
                     ? String.join(",", ghRepo.getTopics()) : null;
@@ -221,6 +224,52 @@ public class GithubApiAdapter implements GithubPort {
             log.warn("컨트리뷰터 조회 실패 - {}/{}: {}", owner, repo, e.getMessage());
             return 0;
         }
+    }
+
+    /**
+     * 경로를 '|'로 join하되 maxLength를 넘으면 양쪽에서 path 단위로 보존하고 가운데에 |...| 삽입.
+     * - 양 끝 path는 항상 온전히 유지 (path 중간 절단 없음)
+     * - 결과 길이는 maxLength 이하 보장
+     * - 단일 path가 maxLength보다 크면 그 path를 substring으로 잘라 반환
+     */
+    static String joinPathsWithLimit(List<String> paths, int maxLength) {
+        if (paths == null || paths.isEmpty()) return null;
+        String full = String.join("|", paths);
+        if (full.length() <= maxLength) return full;
+
+        int budget = maxLength - TREE_ELLIPSIS.length();
+        if (budget <= 0) {
+            return full.substring(0, Math.min(full.length(), maxLength));
+        }
+        int half = budget / 2;
+
+        StringBuilder front = new StringBuilder();
+        int i = 0;
+        while (i < paths.size()) {
+            String p = paths.get(i);
+            int candidate = front.length() + (front.length() == 0 ? 0 : 1) + p.length();
+            if (candidate > half) break;
+            if (front.length() > 0) front.append('|');
+            front.append(p);
+            i++;
+        }
+
+        StringBuilder back = new StringBuilder();
+        int j = paths.size() - 1;
+        while (j >= i) {
+            String p = paths.get(j);
+            int candidate = back.length() + (back.length() == 0 ? 0 : 1) + p.length();
+            if (candidate > half) break;
+            if (back.length() > 0) back.insert(0, '|');
+            back.insert(0, p);
+            j--;
+        }
+
+        if (front.length() == 0 && back.length() == 0) {
+            return full.substring(0, Math.min(full.length(), maxLength));
+        }
+
+        return front + TREE_ELLIPSIS + back;
     }
 
     static String formatCount(int count) {
