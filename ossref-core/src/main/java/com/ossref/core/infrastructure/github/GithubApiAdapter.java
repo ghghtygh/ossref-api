@@ -45,6 +45,24 @@ public class GithubApiAdapter implements GithubPort {
             ".py", ".go", ".rb", ".rs", ".php", ".swift", ".cs", ".m", ".mm", ".clj", ".ex", ".exs"
     );
 
+    /**
+     * 의존성 캐시·빌드 산출물·언어 캐시·가상환경 등 학습 가치 없는 디렉토리.
+     * path의 어느 segment에라도 등장하면 그 path 전체가 트리에서 제외된다.
+     * 새 패턴 발견 시 PR로 추가.
+     */
+    private static final Set<String> IGNORED_DIR_NAMES = Set.of(
+            // dependencies
+            "node_modules", "vendor", "bower_components",
+            // build outputs
+            "dist", "build", "out", "target",
+            // python caches / envs
+            "__pycache__", "venv", "env",
+            // test coverage
+            "coverage", "htmlcov", ".nyc_output",
+            // doc site builds
+            "_site", "site"
+    );
+
     private final RestClient restClient;
 
     public GithubApiAdapter(@Value("${github.token:}") String token) {
@@ -180,6 +198,8 @@ public class GithubApiAdapter implements GithubPort {
         String type = node.getType();
         String path = node.getPath();
 
+        if (containsIgnoredSegment(path)) return false;
+
         if ("tree".equals(type)) return true;
 
         int firstSlash = path.indexOf('/');
@@ -191,6 +211,14 @@ public class GithubApiAdapter implements GithubPort {
         if (!CODE_DIRS.contains(topDir)) return false;
 
         return CODE_EXTENSIONS.stream().anyMatch(path::endsWith);
+    }
+
+    static boolean containsIgnoredSegment(String path) {
+        if (path == null || path.isEmpty()) return false;
+        for (String seg : path.split("/")) {
+            if (IGNORED_DIR_NAMES.contains(seg)) return true;
+        }
+        return false;
     }
 
     @Override
