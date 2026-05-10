@@ -83,6 +83,61 @@ class GithubApiAdapterTest {
     }
 
     @Nested
+    @DisplayName("containsIgnoredSegment (의존성·산출물 디렉토리 차단)")
+    class IgnoredSegmentTest {
+
+        @Test
+        @DisplayName("어느 segment에든 ignored 디렉토리가 있으면 true")
+        void detects_ignored_segment_anywhere() {
+            assertThat(GithubApiAdapter.containsIgnoredSegment("node_modules/foo/bar.js")).isTrue();
+            assertThat(GithubApiAdapter.containsIgnoredSegment("src/node_modules/inner.js")).isTrue();
+            assertThat(GithubApiAdapter.containsIgnoredSegment("packages/web/dist/index.js")).isTrue();
+            assertThat(GithubApiAdapter.containsIgnoredSegment("src/__pycache__/cache.pyc")).isTrue();
+            assertThat(GithubApiAdapter.containsIgnoredSegment("vendor/github.com/foo/bar.go")).isTrue();
+            assertThat(GithubApiAdapter.containsIgnoredSegment("target/classes/Foo.class")).isTrue();
+            assertThat(GithubApiAdapter.containsIgnoredSegment("coverage/lcov.info")).isTrue();
+            assertThat(GithubApiAdapter.containsIgnoredSegment("venv/lib/site-packages/foo.py")).isTrue();
+        }
+
+        @Test
+        @DisplayName("정상 path는 false")
+        void allows_normal_paths() {
+            assertThat(GithubApiAdapter.containsIgnoredSegment("src/main/java/Foo.java")).isFalse();
+            assertThat(GithubApiAdapter.containsIgnoredSegment("app/components/Header.tsx")).isFalse();
+            assertThat(GithubApiAdapter.containsIgnoredSegment("internal/handler/user.go")).isFalse();
+            assertThat(GithubApiAdapter.containsIgnoredSegment("README.md")).isFalse();
+        }
+
+        @Test
+        @DisplayName("isMeaningfulTreeNode가 ignored 경로를 차단한다 (디렉토리든 파일이든)")
+        void isMeaningfulTreeNode_blocks_ignored() {
+            // ignored 디렉토리 자체
+            assertThat(GithubApiAdapter.isMeaningfulTreeNode(node("node_modules", "tree"))).isFalse();
+            assertThat(GithubApiAdapter.isMeaningfulTreeNode(node("target", "tree"))).isFalse();
+
+            // ignored 안의 파일
+            assertThat(GithubApiAdapter.isMeaningfulTreeNode(node("node_modules/react/index.js", "blob"))).isFalse();
+            assertThat(GithubApiAdapter.isMeaningfulTreeNode(node("src/__pycache__/foo.cpython-311.pyc", "blob"))).isFalse();
+            assertThat(GithubApiAdapter.isMeaningfulTreeNode(node("packages/web/dist/main.js", "blob"))).isFalse();
+        }
+
+        private com.ossref.core.infrastructure.github.dto.GithubTreeResponse.TreeNode node(String path, String type) {
+            try {
+                var n = new com.ossref.core.infrastructure.github.dto.GithubTreeResponse.TreeNode();
+                var pf = n.getClass().getDeclaredField("path");
+                var tf = n.getClass().getDeclaredField("type");
+                pf.setAccessible(true);
+                tf.setAccessible(true);
+                pf.set(n, path);
+                tf.set(n, type);
+                return n;
+            } catch (ReflectiveOperationException e) {
+                throw new RuntimeException(e);
+            }
+        }
+    }
+
+    @Nested
     @DisplayName("joinPathsWithLimit")
     class JoinPathsWithLimitTest {
 
